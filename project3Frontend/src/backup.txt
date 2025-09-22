@@ -1,0 +1,835 @@
+import React, { useState, useEffect, useRef, ChangeEvent, FormEvent, useCallback } from 'react';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import { FaSearch, FaStar, FaArrowRight, FaArrowLeft } from 'react-icons/fa';
+import { CSSTransition, TransitionGroup } from 'react-transition-group';
+import { BsTwitterX } from 'react-icons/bs';
+import { InputGroup, ListGroup, Alert } from 'react-bootstrap';
+import WeatherTable from './WeatherTable';
+import WeatherChart from './WeatherChart';
+import { useDispatch, useSelector } from 'react-redux';
+import { setWeatherData, clearWeatherData } from './store/weatherSlice';
+import { setWeatherDataHourly, clearWeatherDataHourly } from './store/weatherHourlySlice';
+import { Carousel } from 'react-bootstrap';
+import { Tab, Nav } from 'react-bootstrap';
+import { RootState } from './store';
+import { WeatherData } from './types';
+import { WeatherDataHourly } from './types';
+import { Button, Card, Form, Container, Row, Col, ProgressBar } from 'react-bootstrap';
+import DayDetails from './DayDetails';
+import Favourites from './Favourites';
+import './WeatherForm.css';
+import 'bootstrap-icons/font/bootstrap-icons.css';
+import Meteogram from './Meteogram';
+
+const states = [
+  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut",
+  "Delaware", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa",
+  "Kansas", "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan",
+  "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire",
+  "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma",
+  "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee",
+  "Texas", "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming"
+];
+
+const WeatherForm: React.FC = () => {
+  const [street, setStreet] = useState<string>('');
+  const [city, setCity] = useState<string>('');
+  const [state, setState] = useState<string>('');
+  const [address, setAddress] = useState<string>('');
+  const [location, setLocation] = useState<string>('');
+  const [city2, setCity2] = useState<string>('');
+  const [state2, setState2] = useState<string>('');
+  const [autodetect, setAutodetect] = useState<boolean>(false);
+  const [activeTabSecondary, setActiveTabSecondary] = useState<string>('weatherDisplay');
+  const [activeTabtertiary, setActiveTabTertiary] = useState<string>('result');
+  const [dataAvailable, setDataAvailable] = useState<boolean>(false);
+  const [carousalIndex, setcarousalIndex] = useState(0);
+  const [index, setIndex] = useState<number>(0);
+  const [favRerender, setFavRerender] = useState<boolean>(false);
+  const [activeButton, setActiveButton] = useState('results');
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [favState, setFavState] = useState<string>('star');
+  const [loading, setLoading] = useState<boolean>(false);
+  const [loading2, setLoading2] = useState<boolean>(false);
+  const [searchDisabled, setSearchDisabled] = useState<boolean>(true);
+  const [progress, setProgress] = useState<number>(0);
+  const [progress2, setProgress2] = useState<number>(0);
+  const [selectedState, setSelectedState] = useState('');
+  const [isDropdownVisible, setIsDropdownVisible] = useState(false);
+  const [daystring, setDayString] = useState<string>('');
+  const [tmrwError, setTmrwError] = useState<boolean>(false);
+
+  const dropdownStyles: React.CSSProperties = {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    zIndex: 1000,
+  };
+
+  const updateDay = (value: string) => {
+    setDayString(value);
+
+  }
+
+  const dispatch = useDispatch();
+  const weatherData = useSelector((state: RootState) => state.weather.weatherData) as WeatherData | null;
+  const weatherDataHourly = useSelector((state: RootState) => state.weatherHourly.weatherDataHourly) as WeatherDataHourly | null;
+  const tweetLink = "https://twitter.com/intent/tweet?text=The%20temperature%20in%2020%20Cooper%20Square,%20New%20York,%20New%20York%20on%20Tuesday,%20Oct.%2015,%202024%20is%2057.76°F%20and%20the%20conditions%20are%20Clear%20%23CSCI571WeatherForecast";
+
+  const streetInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const getSavedState = async () => {
+      if (!autodetect) {
+        try {
+          const url = `http://localhost:5000/checkLocation?city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}`;
+          const response = await fetch(url);
+
+          if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
+          const data = await response.text();
+          console.log(data);
+
+          if (data === 'exists') {
+            setFavState('starSaved');
+          } else {
+            setFavState('star');
+          }
+
+          console.log('Response data:', data);
+        } catch (error) {
+          console.error('Error making GET request:', error);
+        }
+      }
+
+    };
+
+    if (dataAvailable) {
+      getSavedState();
+    }
+  }, [city, state, dataAvailable]);
+
+  useEffect(() => {
+    const getSavedState = async () => {
+      try {
+        const url = `http://localhost:5000/checkLocation?city=${encodeURIComponent(city2)}&state=${encodeURIComponent(state2)}`;
+        const response = await fetch(url);
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.text();
+        console.log(data);
+
+        if (data === 'exists') {
+          setFavState('starSaved');
+        } else {
+          setFavState('star');
+        }
+
+        console.log('Response data:', data);
+      } catch (error) {
+        console.error('Error making GET request:', error);
+      }
+    };
+
+    if (dataAvailable) {
+      getSavedState();
+    }
+  }, [city2, state2, dataAvailable]);
+
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (loading && progress < 100) {
+      interval = setInterval(() => {
+        setProgress((prev) => Math.min(prev + 20, 60));
+      }, 200);
+    } else if (!loading) {
+      setProgress(0);
+    }
+    return () => clearInterval(interval);
+  }, [loading, progress]);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (loading2 && progress2 < 100) {
+      interval = setInterval(() => {
+        setProgress((prev) => Math.min(prev + 20, 80));
+      }, 200);
+    } else if (!loading2) {
+      setProgress(0);
+    }
+    return () => clearInterval(interval);
+  }, [loading2, progress2]);
+
+  useEffect(() => {
+    if (autodetect) {
+      setSearchDisabled(!autodetect);
+    }
+    else {
+      setSearchDisabled(!(state != '' && city != '' && street != ''));
+    }
+  }, [street, city, state, autodetect]);
+
+  useEffect(() => {
+    if (city.trim()) {
+      const debounceFetch = setTimeout(async () => {
+        const results = await fetchSuggestions(city);
+        setSuggestions(results);
+        setIsDropdownVisible(true);
+      }, 300);
+
+      return () => clearTimeout(debounceFetch);
+    } else {
+      setSuggestions([]);
+      setIsDropdownVisible(false);
+    }
+  }, [city]);
+
+  const updateParentState = (newState: boolean) => {
+    setLoading2(newState);
+  };
+  const handleRowClick = (dayindex: number) => {
+    setIndex(dayindex);
+    setActiveTabSecondary('details');
+  }
+
+  const handleStreetChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
+    setStreet(event.target.value);
+  };
+
+  const handleStateChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    console.log(event.target.value);
+    setSelectedState(event.target.value);
+    setState(event.target.value);
+  };
+
+  const handleSelectSuggestion = (suggestion: string) => {
+    setIsDropdownVisible(false);
+    setCity(suggestion);
+    setSuggestions([]);
+    setIsDropdownVisible(false);
+  };
+  const handleBlur: React.FocusEventHandler<HTMLInputElement | HTMLSelectElement> = (event) => {
+    const { id, value } = event.target;
+    var inputElement = document.getElementById(id) as HTMLInputElement | HTMLSelectElement;
+    console.log(inputElement);
+    console.log(value);
+    if (!value || value === "") {
+      console.log('here');
+      if (inputElement) {
+        console.log('here2');
+        if (!inputElement.checkValidity()) {
+          console.log('here3');
+          inputElement.classList.add("is-invalid");
+        }
+      }
+    } else {
+      inputElement.classList.remove("is-invalid");
+    }
+  };
+  const handleCityChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setCity(event.target.value);
+  };
+
+  const handleClear = () => {
+    setLoading(false);
+    setProgress(0);
+    setProgress2(0);
+    setStreet('');
+    setCity('');
+    setState('');
+    setAutodetect(false);
+    dispatch(clearWeatherData());
+    setDataAvailable(false);
+  };
+
+
+  const handleCarouselSelect = (selectedIndex: number) => {
+    setcarousalIndex(selectedIndex);
+  };
+
+  const goToPrevSlide = () => {
+    setcarousalIndex(carousalIndex === 0 ? 1 : carousalIndex - 1);
+  };
+
+  const goToNextSlide = () => {
+    setcarousalIndex(carousalIndex === 1 ? 0 : carousalIndex + 1);
+  };
+
+  const handleAutodetectChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    setAutodetect(e.target.checked);
+
+
+    var location;
+    var url = "https://ipinfo.io?token=1b3c40a62a2191";
+    await fetch(url)
+      .then(response => response.json())
+      .then(geoLocationData => {
+        console.log(geoLocationData);
+        setCity2(geoLocationData.city);
+        setState2(geoLocationData.region);
+        setSearchDisabled(false);
+        setLocation(geoLocationData.loc);
+        setAddress(geoLocationData.city + ", " + geoLocationData.region);
+      })
+      .catch(error => {
+        console.error('Error:', error);
+      });
+
+
+  };
+
+  const FavRerenderOnClick = () => {
+    setFavRerender((prev) => !prev);
+  };
+
+
+
+  const fetchSuggestions = useCallback(async (value: string) => {
+    console.log('fetching');
+    fetch(`http://localhost:5000/autocomplete?input=${encodeURIComponent(value)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === "OK") {
+          const suggestions = data.predictions.map((item: any) => item.terms[0].value);
+          return suggestions;
+        } else {
+          console.error("Error fetching autocomplete data");
+          return [];
+        }
+      })
+      .catch(error => {
+        console.error("Error fetching autocomplete data:", error);
+        return [];
+      });
+    return [];
+
+  }, []);
+
+  const saveLocation = async () => {
+    try {
+      console.log('saving location');
+      const url = `http://localhost:5000/saveLocation?city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}`;
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      const data = await response.text();
+      console.log('Response data:', data);
+    } catch (error) {
+      console.error('Error making GET request:', error);
+    }
+  }
+  const operateLocation = async () => {
+
+    console.log('here');
+
+    if (favState == 'star') {
+      try {
+        console.log('savingLocation');
+        if (autodetect) {
+          var url = `http://localhost:5000/saveLocation?city=${encodeURIComponent(city2)}&state=${encodeURIComponent(state2)}`;
+        }
+        else {
+          var url = `http://localhost:5000/saveLocation?city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}`;
+        }
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.text();
+        console.log('Response data:', data);
+      } catch (error) {
+        console.error('Error making GET request:', error);
+      }
+      setFavState('starSaved');
+    }
+    else if (favState == 'starSaved') {
+      try {
+        if (autodetect) {
+          var url = `http://localhost:5000/deleteLocation?city=${encodeURIComponent(city2)}&state=${encodeURIComponent(state2)}`;
+        }
+        else {
+          var url = `http://localhost:5000/deleteLocation?city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}`;
+        }
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.text();
+        console.log('Response data:', data);
+      } catch (error) {
+        console.error('Error making GET request:', error);
+      }
+      setFavState('star');
+
+    }
+
+
+  }
+
+  const getCoordinates = () => {
+
+    const coordinates = {
+      latitude: weatherData?.coordinates.latitude ?? 0,
+      longitude: weatherData?.coordinates.longitude ?? 0
+    };
+    return coordinates;
+
+  }
+
+  const setStarOnDelete = (cityData: string, stateData: string) => {
+
+    if (cityData == city && stateData == state) {
+      setFavState('star');
+    }
+
+    if (autodetect && cityData == city2 && stateData == state2) {
+      setFavState('star');
+    }
+
+  }
+
+  const showFavouriteData = async (city: string, state: string) => {
+
+    try {
+      const response = await fetch(`http://localhost:5000/getweather?street=${encodeURIComponent("abcd1234")}&city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}`);
+
+      if (!response.ok) {
+        throw new Error('Network response was not ok');
+      }
+
+      const data = await response.json();
+      dispatch(setWeatherData(data));
+      setLoading(false);
+    } catch (error) {
+      console.error('Error fetching weather data:', error);
+    }
+    setActiveTabTertiary('result');
+    setActiveButton('results');
+
+
+  }
+  const handleSubmit = async (e: FormEvent) => {
+
+    e.preventDefault();
+    if (!autodetect && (!street || !city || !state)) {
+      return;
+    }
+
+    setLoading(true);
+
+    const params = new URLSearchParams({
+      street: street,
+      city: city,
+      state: state,
+      autoDetect: String(autodetect),
+      address: String(address),
+      location: String(location)
+    });
+
+    fetch(`http://localhost:5000/getweather?${params.toString()}`)
+      .then(response => {
+        if (!response.ok) {
+          setTmrwError(true);
+          throw new Error('Network response was not ok');
+        }
+        setTmrwError(false);
+        return response.json();
+      })
+      .then(data => {
+        dispatch(setWeatherData(data));
+        setProgress(80);
+        setDataAvailable(true);
+        setTmrwError(false);
+      })
+      .catch(error => {
+        console.error('Error fetching weather data:', error);
+        setTmrwError(true);
+        setLoading(false);
+      });
+
+    const urlHourly = 'http://localhost:5000/getweatherHourly';
+    const urlParams = new URLSearchParams({
+      lat: weatherData ? weatherData.coordinates.latitude.toString() : '0',
+      long: weatherData ? weatherData.coordinates.longitude.toString() : '0',
+    });
+
+    setTmrwError(false);
+
+    fetch(`${urlHourly}?${urlParams.toString()}`, {})
+      .then(response => {
+        if (!response.ok) {
+          throw new Error('Network response was not ok');
+        }
+        return response.json();
+      })
+      .then((json) => {
+        dispatch(setWeatherDataHourly(json));
+        console.log(json);
+        console.log(weatherData);
+
+        console.log(weatherDataHourly);
+        setProgress(100);
+        setLoading(false);
+      })
+      .catch(err => {
+        console.error('Error fetching data:', err);
+        setDataAvailable(false);
+        setTmrwError(true);
+        setLoading(false);
+      });
+
+  };
+
+
+  const prevTab = useRef(activeTabSecondary);
+  useEffect(() => {
+    prevTab.current = activeTabSecondary;
+  }, [activeTabSecondary]);
+
+  const directionClass = prevTab.current === 'weatherDisplay' && activeTabSecondary === 'details'
+    ? 'slide-left'
+    : 'slide-right';
+
+  const toggleTab = () => {
+    setActiveTabSecondary((prevTab) => (prevTab === 'weatherDisplay' ? 'details' : 'weatherDisplay'));
+  };
+
+  return (
+    <Container className="mt-5">
+      <Card className="p-4" id="weatherCard">
+        <h2 className="text-center mb-4"> Weather Search ⛅ </h2>
+        <Form onSubmit={handleSubmit}>
+          <Form.Group controlId='street' className="mb-3">
+            <Row className="align-items-center justify-content-center">
+              <Col xs={3} className="labelCol">
+                <Form.Label> Street<span className="text-danger">*</span> </Form.Label>
+              </Col>
+              <Col xs={9}>
+                <Form.Control type="text" ref={streetInputRef} required={!autodetect} disabled={autodetect} onBlur={handleBlur as unknown as React.FocusEventHandler<any>} onChange={handleStreetChange} />
+                <div className='invalid-feedback'>Please enter a valid street</div>
+              </Col>
+            </Row>
+          </Form.Group>
+          <Form.Group controlId='city' className="mb-3">
+            <Row className="align-items-center justify-content-center">
+              <Col xs={3} className="labelCol">
+                <Form.Label> City<span className="text-danger">*</span> </Form.Label>
+              </Col>
+              <Col xs={9}>
+
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <InputGroup>
+                    <Form.Control
+                      type="text"
+                      id='city'
+                      required={!autodetect}
+                      disabled={autodetect}
+                      value={city}
+                      onBlur={handleBlur as unknown as React.FocusEventHandler<any>}
+                      onChange={handleCityChange}
+                    />
+                    <div className='invalid-feedback'>Please enter a valid street</div>
+                  </InputGroup>
+
+                  {isDropdownVisible && suggestions.length > 0 && (
+                    <ListGroup style={dropdownStyles}>
+                      {suggestions.map((suggestions, index) => (
+                        <ListGroup.Item
+                          key={index}
+                          action
+                          onClick={() => { handleSelectSuggestion(suggestions); setIsDropdownVisible(false); }}
+                        >
+                          {suggestions}
+                        </ListGroup.Item>
+                      ))}
+                    </ListGroup>
+                  )}
+
+                </div>
+
+              </Col>
+            </Row>
+          </Form.Group>
+          <Form.Group controlId='state' className="mb-3">
+            <Row className="align-items-center justify-content-center">
+              <Col xs={3} className="labelCol">
+                <Form.Label> State<span className="text-danger">*</span> </Form.Label>
+              </Col>
+              <Col xs={9}>
+                <div className="mt-3">
+                  <Form.Select
+                    value={selectedState}
+                    required={!autodetect}
+                    disabled={autodetect}
+                    onBlur={handleBlur}
+                    onChange={handleStateChange}
+                  >
+                    <option value="">Select your State</option>
+                    {states.map((state) => (
+                      <option key={state} value={state}>
+                        {state}
+                      </option>
+                    ))}
+                  </Form.Select>
+                  <div className='invalid-feedback'>Please enter a valid city</div>
+                </div>
+
+              </Col>
+            </Row>
+            <hr></hr>
+          </Form.Group>
+          <Form.Group className="mb-3 d-flex align-items-center" id="autoDetect">
+            <Form.Label className="me-2">Autodetect Location <span className="text-danger">*</span></Form.Label>
+            <Form.Check
+              type="checkbox"
+              label="Current Location"
+              checked={autodetect}
+              onChange={handleAutodetectChange}
+            />
+          </Form.Group>
+          <div className="d-flex justify-content-center mb-3">
+            <Button disabled={searchDisabled} type="submit" variant="primary" className="d-flex align-items-center me-2" id="searchButton">
+              <FaSearch className="me-2" /> Search
+            </Button>
+            <Button type="button" id="clearButton" variant="secondary" onClick={handleClear}>
+              <i className='bi bi-list-nested'></i> Clear
+            </Button>
+          </div>
+        </Form>
+      </Card>
+
+      <div className="buttonContainers">
+        <Button
+          variant={activeButton === 'results' ? 'info' : 'light'}
+          className="mt-3"
+          id="resultsButton"
+          onClick={() => { setActiveTabTertiary('result'); setActiveButton('results') }}
+        >
+          Results
+        </Button>
+
+        <Button
+          variant={activeButton === 'fav' ? 'info' : 'light'}
+          className="mt-3"
+          id="favButton"
+          onClick={() => { FavRerenderOnClick(); setActiveTabTertiary('fav'); setActiveButton('fav') }}
+        >
+          Favourites
+        </Button>
+      </div>
+      {loading && (
+        <ProgressBar
+          now={progress}
+          label={`${progress}%`}
+          striped
+          animated
+          className="w-100 mt-3"
+        />
+      )}
+      {loading2 && (
+        <ProgressBar
+          now={progress2}
+          label={`${progress2}%`}
+          striped
+          animated
+          className="w-100 mt-3"
+        />
+      )}
+
+
+      <>
+        {activeTabtertiary == 'result' && activeTabSecondary == 'weatherDisplay' && dataAvailable && (
+
+
+          <h4 className="heading" style={{ marginTop: '60px' }}>Forecast at {weatherData ? weatherData.coordinates.address : null}</h4>
+        )}
+        <Tab.Container activeKey={activeTabtertiary}>
+          <Tab.Content>
+            <Tab.Pane eventKey="result">
+              <div className="detailsButtonContainer" style={{ justifyContent: 'center' }}>
+                {tmrwError && (
+                  <Alert variant="danger" style={{ textAlign: 'center', marginTop: '60px', marginBottom: '60px' }}>
+                    An error occurred. Please try again later.
+                  </Alert>
+                )
+
+                }
+
+                {dataAvailable && (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginTop: '1rem',
+                      }}
+                    >
+                      <div style={{ flex: '1', textAlign: 'center' }}>
+                        {activeTabSecondary == 'details' && (
+                          <Button
+                            variant="info"
+                            className="mt-3"
+                            id='detailsButtonleft'
+                            onClick={toggleTab}
+                          >
+                            <FaArrowLeft style={{ marginRight: '8px' }} />
+                            List
+                          </Button>
+                        )}
+                      </div>
+
+                      <div style={{ flex: '1', textAlign: 'center' }}>
+                        {activeTabSecondary == 'details' && (<h4 style={{ margin: 0 }}>{daystring}</h4>)}
+
+                      </div>
+
+                      <div style={{ flex: '1', textAlign: 'center' }}>
+                        {activeTabSecondary == 'weatherDisplay' && (
+                          <Button
+                            variant="info"
+                            className="mt-3"
+                            id={activeTabSecondary === 'weatherDisplay' ? 'detailsButtonright' : 'detailsButtonleft'}
+                            onClick={toggleTab}
+                            style={{ float: 'right' }}
+                          >
+                            Details
+                            <FaArrowRight style={{ marginRight: '8px' }} />
+                          </Button>
+                        )}
+
+                        {activeTabSecondary === 'weatherDisplay' && (
+                          <Button
+                            variant="link"
+                            id="saveFav"
+                            onClick={() => operateLocation()}
+                            style={{ margin: '1rem', padding: '0px' }}
+                          >
+                            <FaStar id={favState} />
+                          </Button>
+                        )}
+
+                        {activeTabSecondary === 'details' && (
+                          <Button
+                            className="mt-3"
+                            id="tweetButton"
+                            onClick={() => window.open(tweetLink, '_blank')}
+                          >
+                            <BsTwitterX id="twitterIcon" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+              </div>
+              {dataAvailable && (
+                <Tab.Container activeKey={activeTabSecondary}>
+                  <Tab.Content className="mt-3">
+                    <TransitionGroup component={null}>
+                      {activeTabSecondary === 'weatherDisplay' && (
+                        <CSSTransition key="tab1" timeout={300} classNames={directionClass}>
+                          <Tab.Pane eventKey="weatherDisplay">
+                            <Tab.Container defaultActiveKey="dayView">
+                              <Nav variant="tabs" className="mt-3">
+                                <Nav.Item>
+                                  <Nav.Link eventKey="dayView">Day view</Nav.Link>
+                                </Nav.Item>
+                                <Nav.Item>
+                                  <Nav.Link eventKey="chart1">Daily Temp Chart</Nav.Link>
+                                </Nav.Item>
+                                <Nav.Item>
+                                  <Nav.Link eventKey="meteogram">Meteogram</Nav.Link>
+                                </Nav.Item>
+                              </Nav>
+                              <Tab.Content className="mt-3">
+                                <Tab.Pane eventKey="dayView">
+                                  <WeatherTable weatherData={weatherData} onRowClick={handleRowClick} />
+                                </Tab.Pane>
+                                <Tab.Pane eventKey="chart1">
+                                  <WeatherChart weatherData={weatherData} />
+                                </Tab.Pane>
+                                <Tab.Pane eventKey="meteogram">
+                                  <Meteogram weatherDataHourly={weatherDataHourly} containerId={'test'} />
+                                </Tab.Pane>
+                              </Tab.Content>
+                            </Tab.Container>
+
+                          </Tab.Pane>
+                        </CSSTransition>
+                      )}
+                    </TransitionGroup>
+                    <TransitionGroup component={null}>
+                      {activeTabSecondary === 'details' && (
+                        <CSSTransition key="tab2" timeout={300} classNames={directionClass}>
+                          <Tab.Pane eventKey="details">
+                            <DayDetails weatherData={weatherData} index={index} sendDay={updateDay} />
+                          </Tab.Pane>
+                        </CSSTransition>
+                      )}
+                    </TransitionGroup>
+                  </Tab.Content>
+                </Tab.Container>
+              )}
+            </Tab.Pane>
+            <Tab.Pane eventKey="fav">
+              <Favourites key={favRerender ? 'fav1' : 'fav2'} onClickFavourites={showFavouriteData} updateParentState={updateParentState} updateParentStateStar={setStarOnDelete} />
+            </Tab.Pane>
+          </Tab.Content>
+        </Tab.Container>
+      </>
+
+      
+
+      <Carousel activeIndex={carousalIndex} onSelect={handleCarouselSelect} controls={false} indicators={false} interval={null}>
+        <Carousel.Item>
+          <Tab.Container defaultActiveKey="dayView">
+            <Nav variant="tabs" className="mt-3">
+              <Nav.Item>
+                <Nav.Link eventKey="dayView">Day view</Nav.Link>
+              </Nav.Item>
+              <Nav.Item>
+                <Nav.Link eventKey="chart1">Daily Temp Chart</Nav.Link>
+              </Nav.Item>
+              <Nav.Item>
+                <Nav.Link eventKey="meteogram">Meteogram</Nav.Link>
+              </Nav.Item>
+            </Nav>
+            <Tab.Content className="mt-3">
+              <Tab.Pane eventKey="dayView">
+                <WeatherTable weatherData={weatherData} onRowClick={handleRowClick} />
+              </Tab.Pane>
+              <Tab.Pane eventKey="chart1">
+                <WeatherChart weatherData={weatherData} />
+              </Tab.Pane>
+              <Tab.Pane eventKey="meteogram">
+                <Meteogram weatherDataHourly={weatherDataHourly} containerId={'test'} />
+              </Tab.Pane>
+            </Tab.Content>
+          </Tab.Container>
+        </Carousel.Item>
+
+        <Carousel.Item>
+          <DayDetails weatherData={weatherData} index={index} sendDay={updateDay} />
+        </Carousel.Item>
+      </Carousel>
+      <div className="d-flex justify-content-center mt-3">
+        <Button variant="primary" onClick={goToPrevSlide} className="me-2">Previous</Button>
+        <Button variant="primary" onClick={goToNextSlide}>Next</Button>
+      </div>
+
+
+    </Container>
+  );
+};
+
+export default WeatherForm;

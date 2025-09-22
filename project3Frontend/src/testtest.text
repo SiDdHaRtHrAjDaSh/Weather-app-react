@@ -1,0 +1,142 @@
+import React, { useEffect, useState } from 'react';
+import Highcharts from 'highcharts';
+import HighchartsReact from 'highcharts-react-official';
+import windbarb from 'highcharts/modules/windbarb';
+import { Options } from 'highcharts';  // Import the correct type
+
+// Initialize Windbarb module
+windbarb(Highcharts);
+
+interface WeatherData {
+  startTime: string;
+  values: {
+    temperature: number;
+    humidity: number;
+    windSpeed: number;
+    windDirection: number;
+    pressureSeaLevel: number;
+  };
+}
+
+interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
+interface MeteogramProps {
+  coordinates: Coordinates;
+}
+
+const Meteogram: React.FC<MeteogramProps> = ({ coordinates }) => {
+  const [chartOptions, setChartOptions] = useState<Options | null>(null);  // Use Highcharts.Options
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      const url = 'https://vital-axiom-438307-g0.uc.r.appspot.com/getweatherHourly';
+      const urlParams = new URLSearchParams({
+        lat: coordinates.latitude.toString(),
+        long: coordinates.longitude.toString(),
+      });
+
+      try {
+        const response = await fetch(`${url}?${urlParams.toString()}`, {
+          method: 'GET',
+          headers: { 'Content-Type': 'text/plain' },
+        });
+
+        if (!response.ok) {
+          throw new Error('Network response was not ok');
+        }
+
+        const json: WeatherData[] = await response.json();
+        parseDataAndSetOptions(json);
+      } catch (err) {
+        console.error('Error fetching data:', err);
+        setError('Failed loading data, please try again later.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [coordinates]);
+
+  const parseDataAndSetOptions = (data: WeatherData[]) => {
+    const temperatures: any[] = [];
+    const humidity: any[] = [];
+    const winds: any[] = [];
+    const pressures: any[] = [];
+
+    data.forEach((node) => {
+      const x = Date.parse(node.startTime);
+      temperatures.push({ x, y: node.values.temperature });
+      humidity.push({ x, y: node.values.humidity });
+      winds.push({
+        x,
+        value: node.values.windSpeed,
+        direction: node.values.windDirection,
+      });
+      pressures.push({ x, y: node.values.pressureSeaLevel });
+    });
+
+    setChartOptions({
+      chart: {
+        type: 'spline',
+        height: 400,
+        scrollablePlotArea: { minWidth: 720 },
+      },
+      title: { text: 'Hourly Weather (For Next 5 Days)' },
+      xAxis: [{ type: 'datetime', tickInterval: 2 * 36e5 }],
+      yAxis: [
+        { title: { text: 'Temperature (°C)' }, labels: { format: '{value}°' } },
+        { title: { text: 'Humidity (%)' }, opposite: true },
+        { title: { text: 'Pressure (hPa)' }, opposite: true },
+      ],
+      series: [
+        {
+          name: 'Temperature',
+          data: temperatures,
+          type: 'spline',
+          tooltip: { valueSuffix: ' °C' },
+        },
+        {
+          name: 'Humidity',
+          data: humidity,
+          type: 'column',
+          yAxis: 1,
+          tooltip: { valueSuffix: ' %' },
+        },
+        {
+          name: 'Air Pressure',
+          data: pressures,
+          type: 'spline',
+          yAxis: 2,
+          tooltip: { valueSuffix: ' hPa' },
+        },
+        {
+          name: 'Wind',
+          type: 'windbarb',
+          data: winds,
+          tooltip: { valueSuffix: ' m/s' },
+        },
+      ],
+    });
+  };
+
+  if (loading) return <div>Loading...</div>;
+  if (error) return <div>{error}</div>;
+
+  return (
+    <div>
+      <HighchartsReact
+        highcharts={Highcharts}
+        options={chartOptions as Options}  // Ensure chartOptions is correctly typed
+      />
+    </div>
+  );
+};
+
+export default Meteogram;

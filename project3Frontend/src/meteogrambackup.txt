@@ -1,0 +1,161 @@
+import React, { useEffect, useState } from 'react';
+import Highcharts from 'highcharts';
+import windbarb from 'highcharts/modules/windbarb';
+import HighchartsReact from 'highcharts-react-official';
+
+// Initialize the windbarb module
+if (typeof Highcharts === 'object') {
+  windbarb(Highcharts);
+}
+
+interface WeatherEntry {
+  startTime: string;
+  values: {
+    temperature: number;
+    humidity: number;
+    windSpeed: number;
+    windDirection: number;
+    pressureSeaLevel: number;
+  };
+}
+
+interface ProcessedWeatherData {
+  temperature: number;
+  humidity: number;
+  windSpeed: number;
+  windDirection: number;
+  pressure: number;
+}
+
+const Meteogram: React.FC = () => {
+  const [hourlyWeather, setHourlyWeather] = useState<ProcessedWeatherData[] | null>(null);
+  const [hours, setHours] = useState<number[]>([]);
+
+  useEffect(() => {
+    const fetchWeatherData = async () => {
+      try {
+        const apiUrl = 'https://vital-axiom-438307-g0.uc.r.appspot.com/getweatherHourly';
+        const params = new URLSearchParams({
+          lat: '-34',
+          long: '118',
+        });
+
+        const response = await fetch(`${apiUrl}?${params.toString()}`);
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        const data: WeatherEntry[] = await response.json();
+
+        // Map the response data to the required structure
+        const mappedWeatherData: ProcessedWeatherData[] = data.map((entry) => ({
+          temperature: entry.values.temperature,
+          humidity: entry.values.humidity,
+          windSpeed: entry.values.windSpeed,
+          windDirection: entry.values.windDirection,
+          pressure: entry.values.pressureSeaLevel,
+        }));
+
+        const mappedHours = data.map((entry) => new Date(entry.startTime).getTime());
+
+        setHourlyWeather(mappedWeatherData);
+        setHours(mappedHours);
+      } catch (error) {
+        console.error('Error fetching hourly weather data:', 
+          error instanceof Error ? error.message : 'Unknown error occurred');
+      }
+    };
+
+    fetchWeatherData();
+  }, []);
+
+  useEffect(() => {
+    if (hourlyWeather && hours.length > 0) {
+      Highcharts.chart('meteogramChart', {
+        title: { text: 'Hourly Weather for Next 5 Days' },
+        chart: {
+          height: 380,
+          plotBorderWidth: 1,
+          scrollablePlotArea: { minWidth: 720 },
+        },
+        xAxis: [
+          {
+            type: 'datetime',
+            tickInterval: 6 * 36e5,
+            minorTickInterval: 4 * 36e5,
+            gridLineWidth: 1,
+            gridLineColor: 'rgba(128, 128, 128, 0.1)',
+            labels: { format: '{value:%H}' },
+          },
+          {
+            linkedTo: 0,
+            type: 'datetime',
+            tickInterval: 24 * 3600 * 1000,
+            labels: {
+              format: '{value:%a %b %e}',
+              align: 'left',
+            },
+          },
+        ],
+        yAxis: [
+          { title: { text: null }, labels: { enabled: false } },
+          {
+            title: { text: 'inHg' },
+            labels: { format: '{value} inHg' },
+            opposite: true,
+          },
+          {
+            title: { text: 'Wind Direction' },
+            labels: { enabled: false },
+            top: '85%',
+            height: '15%',
+            offset: 0,
+            min: 0,
+            max: 360,
+            gridLineWidth: 0,
+          },
+        ],
+        tooltip: { shared: true },
+        legend: { enabled: false },
+        plotOptions: { series: { pointPlacement: 'between' } },
+        series: [
+          {
+            name: 'Temperature',
+            type: 'spline',
+            data: hourlyWeather.map((entry, i) => [hours[i], entry.temperature]),
+            tooltip: { valueSuffix: '°C' },
+            color: '#FF3333',
+          },
+          {
+            name: 'Humidity',
+            type: 'column',
+            data: hourlyWeather.map((entry, i) => [hours[i], entry.humidity]),
+            tooltip: { valueSuffix: ' %' },
+            color: '#68CFE8',
+          },
+          {
+            name: 'Wind Speed',
+            type: 'windbarb',
+            data: hourlyWeather.map((entry, i) => [hours[i], entry.windSpeed, entry.windDirection]),
+            tooltip: { valueSuffix: ' mph' },
+            vectorLength: 18,
+            yAxis: 2,
+            zIndex: 5,
+          },
+          {
+            name: 'Pressure',
+            type: 'spline',
+            data: hourlyWeather.map((entry, i) => [hours[i], entry.pressure]),
+            tooltip: { valueSuffix: ' inHg' },
+            color: '#8B4513',
+          },
+        ],
+      });
+    }
+  }, [hourlyWeather, hours]);
+
+  return <div id="meteogramChart"></div>;
+};
+
+export default Meteogram;
